@@ -344,6 +344,8 @@ Headers: (按需) Authorization: Bearer <jwt>, X-Turnstile-Token/Verified
 
 `servers[].ping` / `servers[].loss` 仅在列表接口返回，点格式为 `{ ts, ct, cu, cm, bd }`。只有后台开启三网详情（`sysConfig.show_three_net_details === true`）时，后端才会从 D1 最近 2 小时历史中抽样这些窗口数据；关闭时为节省 D1 / Workers 消耗，数组为空。
 
+主题可使用同一个列表请求 `GET /api/servers?includeRoutes=1` 获取各节点的 `route_summary`。摘要提供去程、回程状态、可识别的 ASN、去程探针城市和采集时间。未上报时为 `null`。旧版 Worker 会忽略参数，主题应兼容该字段缺失。
+
 **示例**：
 
 ```js

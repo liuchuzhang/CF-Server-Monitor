@@ -1,4 +1,5 @@
 import { checkAuth, hasAppPasswordAccess, simpleAuthResponse } from '../middleware/auth.js';
+import { getDashboardRouteSummaries } from './routes.js';
 import { getDashboardLatencyHistory, getLatestMetrics, getLatestMetricsForAllServers } from '../database/schema.js';
 import { getAllServers, getServerDetail } from '../utils/cache.js';
 import { mergeMetricsIntoServer, coerceNumericMetricFields } from '../utils/metrics.js';
@@ -222,12 +223,14 @@ export async function handleServersAPI(request, env, sys) {
   const shouldIncludeLatencyHistory = sys.show_three_net_details === 'true';
   
   const serverIds = results.map(server => server.id).filter(Boolean);
-  const [latestMetricsMap, realtimeState, latencyHistory] = await Promise.all([
+  const includeRoutes = new URL(request.url).searchParams.get('includeRoutes') === '1';
+  const [latestMetricsMap, realtimeState, latencyHistory, routeSummaries] = await Promise.all([
     getLatestMetricsForAllServers(env.DB),
     getRealtimeStateForServers(env, serverIds),
     shouldIncludeLatencyHistory
       ? getDashboardLatencyHistory(env.DB, results)
-      : Promise.resolve(new Map())
+      : Promise.resolve(new Map()),
+    includeRoutes ? getDashboardRouteSummaries(env.DB, serverIds) : null
   ]);
   attachLatencyHistoryToServers(results, latencyHistory);
   
@@ -237,6 +240,7 @@ export async function handleServersAPI(request, env, sys) {
   const regionStats = {};
   
   for (const server of results) {
+    if (routeSummaries) server.route_summary = routeSummaries.get(server.id) ?? null;
     const latestMetrics = latestMetricsMap.get(server.id);
     
     let isOnline = false;

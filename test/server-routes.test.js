@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Miniflare } from 'miniflare';
-import { handleRouteReport, handleServerRoutes } from '../src/handlers/routes.js';
+import { getDashboardRouteSummaries, handleRouteReport, handleServerRoutes } from '../src/handlers/routes.js';
 import { generateToken } from '../src/middleware/auth.js';
 
 const target = '192.0.2.20';
 const measuredAt = Date.now();
 const publicSite = { is_public: 'true' };
 const privateSite = { is_public: 'false' };
-const transit = { ip: '192.0.2.10', rtt: 12.35 };
+const transit = { ip: '192.0.2.10', rtt: 12.35, asn: 'AS4134' };
 const trace = {
   status: 'reached',
-  endpoint: 'AS4134',
+  endpoint: 'AS4134 · Guilin',
   hops: [{ ip: '10.0.0.1' }, transit, { ip: target, rtt: 30.5 }]
 };
 const carriers = { ct: trace, cu: trace, cm: trace };
@@ -37,6 +37,7 @@ test('route snapshots preserve node visibility, sanitize visitor IPs and reject 
       }), env
     );
 
+    assert.deepEqual(await getDashboardRouteSummaries(db, ['visible']), new Map());
     assert.equal(await (await read('visible', publicSite)).json(), null, 'D1 can start without the snapshot table');
     assert.equal((await read('visible', privateSite)).status, 401);
     assert.equal((await read('hidden', publicSite)).status, 404);
@@ -47,6 +48,15 @@ test('route snapshots preserve node visibility, sanitize visitor IPs and reject 
     assert.equal((await write('hidden')).status, 200);
     assert.equal((await write('visible', { ...snapshot, measuredAt: measuredAt - 1 })).status, 200);
     assert.equal((await write('visible', { ...snapshot, excess: 'x'.repeat(65_536) })).status, 413);
+
+    const summaries = await getDashboardRouteSummaries(db, ['visible']);
+    assert.deepEqual([...summaries.keys()], ['visible']);
+    assert.equal(summaries.get('visible').measuredAt, measuredAt);
+    assert.deepEqual(summaries.get('visible').routes.forward.ct, {
+      status: 'reached', asns: ['4134'], endpointAsn: '4134', city: 'Guilin'
+    });
+    assert.doesNotMatch(JSON.stringify([...summaries.values()]), /192\.0\.2|target|\bhops\b/);
+
 
     const visitorResponse = await read('visible', publicSite);
     assert.equal(visitorResponse.headers.get('Cache-Control'), 'private, no-store');

@@ -707,6 +707,8 @@ CORS_ALLOWED_ORIGINS=https://status.example.com,https://admin.example.com
 
 ***
 
+列表请求附带 `?includeRoutes=1` 即可获得 `servers[].route_summary`。该摘要只包含采集时间 `measuredAt`、两组 `routes.forward` / `routes.reverse` 以及各运营商的状态、按出现顺序去重的 `asns`、探针或目标的 `endpointAsn`、去程探针城市 `city`。节点没有快照时字段为 `null`。省略参数时跳过此查询。摘要不返回跳点和 IP。
+
 ### 2.3 `GET /api/server` - 获取单台服务器详情
 
 **Request**

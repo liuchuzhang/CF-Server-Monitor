@@ -113,6 +113,53 @@ export async function handleRouteReport(request, env) {
   }
 }
 
+function isSnapshotTableMissing(error) {
+  return /no such table: (?:main\.)?server_route_snapshots\b/i.test(error.message);
+}
+
+function summarizeTrace(trace, direction) {
+  const endpoint = direction === 'forward'
+    ? /^AS(\d{1,10})(?: · (.+))?$/.exec(trace.endpoint)
+    : /^ipv4\.sha-(\d{1,10})\.endpoint\.nxtrace\.org$/.exec(trace.endpoint);
+  return {
+    status: trace.status,
+    asns: [...new Set(trace.hops.map(hop => hop.asn).filter(Boolean))],
+    endpointAsn: endpoint?.[1] ?? null,
+    city: direction === 'forward' ? endpoint?.[2] ?? null : null
+  };
+}
+
+function summarizeSnapshot(snapshot) {
+  return {
+    measuredAt: snapshot.measuredAt,
+    routes: Object.fromEntries(directions.map(direction => [
+      direction,
+      Object.fromEntries(carriers.map(carrier => [
+        carrier, summarizeTrace(snapshot.routes[direction][carrier], direction)
+      ]))
+    ]))
+  };
+}
+
+export async function getDashboardRouteSummaries(db, serverIds) {
+  const summaries = new Map();
+  const chunkSize = 90; // D1 accepts at most 100 bound parameters per statement.
+  try {
+    for (let offset = 0; offset < serverIds.length; offset += chunkSize) {
+      const chunk = serverIds.slice(offset, offset + chunkSize);
+      const { results } = await db.prepare(
+        `SELECT server_id, snapshot FROM server_route_snapshots WHERE server_id IN (${chunk.map(() => '?').join(',')})`
+      ).bind(...chunk).all();
+      for (const row of results) {
+        summaries.set(row.server_id, summarizeSnapshot(JSON.parse(row.snapshot)));
+      }
+    }
+  } catch (error) {
+    if (!isSnapshotTableMissing(error)) console.warn('[Routes] Failed to read dashboard summaries', error.message);
+  }
+  return summaries;
+}
+
 export async function handleServerRoutes(request, env, sys) {
   const isLoggedIn = await checkAuth(request, env, sys);
   const canViewPrivate = isLoggedIn || hasAppPasswordAccess(request, sys);
@@ -129,7 +176,7 @@ export async function handleServerRoutes(request, env, sys) {
       `).bind(id).first();
     } catch (error) {
       // Existing deployments create this table with their first route report.
-      if (!/no such table: (?:main\.)?server_route_snapshots\b/i.test(error.message)) throw error;
+      if (!isSnapshotTableMissing(error)) throw error;
       row = await env.DB.prepare('SELECT is_hidden FROM servers WHERE id = ?').bind(id).first();
     }
     if (!row || (!canViewPrivate && String(row.is_hidden) === '1')) {
