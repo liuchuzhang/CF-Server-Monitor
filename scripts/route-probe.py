@@ -14,8 +14,21 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-MEASUREMENTS = 'https://api.globalping.io/v1/measurements'
-CARRIERS = {'ct': 4134, 'cu': 4837, 'cm': 9808}
+GLOBALPING = 'https://api.globalping.io/v1'
+CARRIER_ASNS = {
+    'ct': (4134, 63835, 140365, 4809),
+    'cu': (4837, 9929),
+    'cm': (9808, 56047),
+}
+HUNAN_CITIES = (
+    'changsha', 'zhuzhou', 'xiangtan', 'yueyang', 'changde', 'yiyang', 'loudi',
+    'hengyang', 'chenzhou', 'shaoyang', 'yongzhou', 'huaihua', 'zhangjiajie', 'jishou', 'xiangxi',
+)
+REVERSE_ENDPOINTS = {
+    'ct': ('cn-hn-ct-v4.ip.findping.net', 443),
+    'cu': ('cn-hn-cu-v4.ip.findping.net', 443),
+    'cm': ('cn-hn-cm-v4.ip.findping.net', 80),
+}
 MAX_HOPS = 30
 
 
@@ -77,13 +90,12 @@ def nexttrace_hops(result):
     return hops
 
 
-def measure_reverse(binary, asn):
-    endpoint = f'ipv4.sha-{asn}.endpoint.nxtrace.org'
+def measure_reverse(binary, endpoint, port):
     child_env = {key: value for key, value in os.environ.items() if not key.startswith('CFSM_') and key != 'GLOBALPING_TOKEN'}
     child_env['NO_COLOR'] = '1'
     try:
         finished = subprocess.run(
-            [binary, '--traceroute', '-4', '--json', '-M', '--no-rdns', '--max-hops', str(MAX_HOPS),
+            [binary, '--traceroute', '-4', '--json', '-M', '--no-rdns', '--tcp', '--port', str(port), '--max-hops', str(MAX_HOPS),
              '--queries', '2', '--timeout', '2000', endpoint],
             capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=50, env=child_env, check=True,
         )
@@ -94,19 +106,39 @@ def measure_reverse(binary, asn):
     except subprocess.TimeoutExpired:
         return trace(endpoint, status='timeout')
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, StopIteration) as error:
-        print(f'NextTrace AS{asn}: {type(error).__name__}', file=sys.stderr)
+        print(f'NextTrace {endpoint}: {type(error).__name__}', file=sys.stderr)
         return trace(endpoint, status='error')
 
 
-def globalping_traces(measurement, target):
-    routes = {carrier: trace(f'AS{asn}', status='unavailable') for carrier, asn in CARRIERS.items()}
-    for carrier, asn in CARRIERS.items():
+def probe_location(probe):
+    return probe.get('country'), (probe.get('city') or '').casefold(), probe.get('asn')
+
+
+def select_hunan_probes(probes):
+    selected = {}
+    for carrier, asns in CARRIER_ASNS.items():
+        for city in HUNAN_CITIES:
+            probe = next((probe for probe in probes if probe_location(probe)[:2] == ('CN', city)
+                          and probe.get('asn') in asns), None)
+            if probe:
+                selected[carrier] = {key: probe[key] for key in ('country', 'city', 'asn')}
+                break
+    return selected
+
+
+def empty_forward_routes(status='unavailable'):
+    return {carrier: trace(f'AS{asns[0]}', status=status) for carrier, asns in CARRIER_ASNS.items()}
+
+
+def globalping_traces(measurement, target, selected):
+    routes = empty_forward_routes()
+    for carrier, location in selected.items():
         for entry in measurement.get('results', []):
             probe = entry.get('probe') or {}
-            if probe.get('country') != 'CN' or probe.get('asn') != asn:
+            if probe_location(probe) != probe_location(location):
                 continue
             result = entry.get('result') or {}
-            endpoint = ' · '.join(filter(None, (f'AS{asn}', probe.get('city'))))
+            endpoint = f'AS{probe["asn"]} · {probe["city"]}'
             hops = []
             for item in (result.get('hops') or [])[:MAX_HOPS]:
                 ip = address(item.get('resolvedAddress'))
@@ -122,16 +154,19 @@ def globalping_traces(measurement, target):
 
 
 def measure_forward(target, token):
-    request = {
-        'type': 'traceroute',
-        'target': target,
-        'locations': [{'country': 'CN', 'asn': asn} for asn in CARRIERS.values()],
-        'limit': len(CARRIERS),
-        'measurementOptions': {'protocol': 'ICMP'},
-    }
+    selected = None
     status = 'error'
     try:
-        created = request_json(MEASUREMENTS, token, request)
+        selected = select_hunan_probes(request_json(f'{GLOBALPING}/probes', token))
+        if not selected:
+            return empty_forward_routes()
+        measurements = f'{GLOBALPING}/measurements'
+        created = request_json(measurements, token, {
+            'type': 'traceroute',
+            'target': target,
+            'locations': [{**location, 'limit': 1} for location in selected.values()],
+            'measurementOptions': {'protocol': 'ICMP'},
+        })
         measurement_id = created['id']
         if not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', measurement_id):
             raise ValueError('Invalid Globalping measurement ID')
@@ -139,17 +174,22 @@ def measure_forward(target, token):
         measurement = {}
         while time.monotonic() < deadline:
             time.sleep(2)
-            measurement = request_json(f'{MEASUREMENTS}/{measurement_id}', token)
+            measurement = request_json(f'{measurements}/{measurement_id}', token)
             if measurement.get('status') != 'in-progress':
                 break
-        return globalping_traces(measurement, target)
+        return globalping_traces(measurement, target, selected)
     except HTTPError as error:
         # No matching probes returns 422. Finished jobs with partial coverage are handled per carrier.
         status = {422: 'unavailable', 429: 'rateLimited'}.get(error.code, 'error')
         print(f'Globalping HTTP {error.code}', file=sys.stderr)
     except (OSError, ValueError, KeyError) as error:
         print(f'Globalping: {type(error).__name__}', file=sys.stderr)
-    return {carrier: trace(f'AS{asn}', status=status) for carrier, asn in CARRIERS.items()}
+    if selected is None:
+        return empty_forward_routes(status)
+    routes = empty_forward_routes()
+    routes.update({carrier: trace(f'AS{location["asn"]} · {location["city"]}', status=status)
+                   for carrier, location in selected.items()})
+    return routes
 
 
 def main():
@@ -170,7 +210,8 @@ def main():
     measured_at = time.time_ns() // 1_000_000
     with ThreadPoolExecutor(max_workers=4) as pool:
         forward = pool.submit(measure_forward, target, os.environ.get('GLOBALPING_TOKEN'))
-        reverse = {carrier: pool.submit(measure_reverse, binary, asn) for carrier, asn in CARRIERS.items()}
+        reverse = {carrier: pool.submit(measure_reverse, binary, *endpoint)
+                   for carrier, endpoint in REVERSE_ENDPOINTS.items()}
         routes = {'forward': forward.result(), 'reverse': {carrier: job.result() for carrier, job in reverse.items()}}
     payload = {'measuredAt': measured_at, 'target': target, 'routes': routes}
     query = urlencode({'id': server_id})

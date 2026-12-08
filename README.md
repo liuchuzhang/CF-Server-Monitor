@@ -268,9 +268,9 @@ curl -fsSL https://raw.githubusercontent.com/huilang-me/cfsm-agent/main/install.
 
 ### 三网去程与回程（可选）
 
-节点详情页可展开查看电信、联通、移动的逐跳路由、延迟和最近探测时间。去程由中国大陆的 [Globalping](https://globalping.io/docs/api.globalping.io) 探针发往节点公网 IPv4。回程在被监控节点本机运行 [NextTrace](https://github.com/nxtrace/NTrace-core/releases)，探测三个运营商的上海端点。两边均使用 ICMP。公开面板会隐藏节点公网 IPv4、隐藏内网跳点地址，并掩码显示其他跳点地址。管理员登录后可查看完整地址。
+节点详情页可展开查看电信、联通、移动的逐跳路由、延迟和最近探测时间。去程由 [Globalping](https://globalping.io/docs/api.globalping.io) 的湖南探针用 ICMP 测往节点公网 IPv4，每家运营商优先选择长沙。该运营商在湖南没有探针时显示无探针。回程在被监控节点本机使用 [NextTrace](https://github.com/nxtrace/NTrace-core/releases)，用 TCP 测往 [FindPing](https://www.findping.com/ip-data/isp-probes) 的长沙三网端点。公开面板会隐藏节点公网 IPv4、隐藏内网跳点地址，并掩码显示其他跳点地址。管理员登录后可查看完整地址。
 
-1. 先部署本版 Worker 和前端。安装 Python 3.8+ 与 NextTrace **v1.7.7 或更新版本**到要测的节点，并将本仓库的 `scripts/route-probe.py` 复制到该节点。运行用户需要具备 NextTrace 所需的 ICMP 权限。
+1. 先部署本版 Worker 和前端。安装 Python 3.8+ 与 NextTrace **v1.7.7 或更新版本**到要测的节点，并将本仓库的 `scripts/route-probe.py` 复制到该节点。运行用户需要具备 NextTrace 使用原始套接字的权限。
 2. 在节点上创建权限为 `600` 的环境文件，例如 `/etc/cfsm-route.env`，并填入实际值。
 
    ```sh
