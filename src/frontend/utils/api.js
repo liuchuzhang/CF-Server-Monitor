@@ -388,6 +388,12 @@ export const fetchServerDetail = async (id, apiIndex = 0) => {
   return result.data
 }
 
+export const fetchServerRoutes = async (id, apiIndex = 0) => {
+  const result = await http.getByIndex(`/api/server/routes?id=${encodeURIComponent(id)}`, apiIndex, { autoRedirect: false, timeoutMs: 15000 })
+  if (result.error) throw new Error(result.error)
+  return result.data
+}
+
 export const fetchAllHistory = async (id, hours, apiIndex = 0) => {
   const result = await http.getByIndex(`/api/history/all?id=${id}&hours=${hours}`, apiIndex, { autoRedirect: false })
   if (result.error) {

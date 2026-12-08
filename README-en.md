@@ -267,6 +267,12 @@ curl -fsSL https://raw.githubusercontent.com/huilang-me/cfsm-agent/main/install.
 - The value is written only from install arguments. It is excluded from the server config MD5 comparison and is never overwritten by server-side config; to change it, re-run the install command with the new `-ping_source`.
 - Requires an Agent version that supports this argument (`v1.1.5` or later). The Docker container entrypoint does not read this value, so the field is hidden when Docker is selected.
 
+### China carrier routes
+
+The node detail page shows the latest hop-by-hop routes for China Telecom, China Unicom, and China Mobile. [Globalping](https://globalping.io/docs/api.globalping.io) traces to the node's public IPv4 address from mainland China. [NextTrace](https://github.com/nxtrace/NTrace-core/releases) runs on the monitored node and traces to each carrier's Shanghai endpoint. Both directions use ICMP. Anonymous viewers see masked hop addresses and the node's target address is withheld. Administrators can see the full addresses.
+
+Deploy the updated Worker and frontend. Install Python 3.8+ and NextTrace v1.7.7 or later on each participating node. Give the collector user the ICMP permissions NextTrace requires, then copy `scripts/route-probe.py` to the node. In a private environment file, export `CFSM_WORKER_URL` (the HTTPS origin), `CFSM_SERVER_ID`, `CFSM_API_SECRET`, `CFSM_ROUTE_IPV4`, and `NEXTTRACE_BIN` if the binary is outside `PATH`. Load the file and run the script once, then schedule it every six hours. D1 creates the snapshot table on the first upload. The optional `GLOBALPING_TOKEN` raises the free quota for authenticated users. Set `CFSM_USER_AGENT` if the Worker uses a custom User-Agent rule.
+
 ### Multiple Instances
 
 Both the admin copy-install command and the Auto Discovery command provide an "Instance name" field. Set a name (letters, digits, underscores and hyphens only, up to 32 characters) to install multiple independent Probe instances on the same machine. Leave it empty to use the default instance, preserving the previous behavior.

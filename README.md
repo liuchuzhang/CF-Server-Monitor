@@ -266,6 +266,29 @@ curl -fsSL https://raw.githubusercontent.com/huilang-me/cfsm-agent/main/install.
 - 该参数只由安装参数写入本地配置，不参与服务端配置 MD5 比对，面板下发的配置不会覆盖它；需要修改时重新执行带新 `-ping_source` 的安装命令。
 - 需要支持该参数的 Agent 版本（`v1.1.5` 起）。Docker 部署的容器入口脚本不读取该参数，选择 Docker 时弹窗会隐藏此输入框。
 
+### 三网去程与回程（可选）
+
+节点详情页可展开查看电信、联通、移动的逐跳路由、延迟和最近探测时间。去程由中国大陆的 [Globalping](https://globalping.io/docs/api.globalping.io) 探针发往节点公网 IPv4。回程在被监控节点本机运行 [NextTrace](https://github.com/nxtrace/NTrace-core/releases)，探测三个运营商的上海端点。两边均使用 ICMP。公开面板会隐藏节点公网 IPv4、隐藏内网跳点地址，并掩码显示其他跳点地址。管理员登录后可查看完整地址。
+
+1. 先部署本版 Worker 和前端。安装 Python 3.8+ 与 NextTrace **v1.7.7 或更新版本**到要测的节点，并将本仓库的 `scripts/route-probe.py` 复制到该节点。运行用户需要具备 NextTrace 所需的 ICMP 权限。
+2. 在节点上创建权限为 `600` 的环境文件，例如 `/etc/cfsm-route.env`，并填入实际值。
+
+   ```sh
+   export CFSM_WORKER_URL='https://你的Worker域名'
+   export CFSM_SERVER_ID='后台中的节点ID'
+   export CFSM_API_SECRET='Agent上报密钥'
+   export CFSM_ROUTE_IPV4='该节点的公网IPv4'
+   export NEXTTRACE_BIN='/usr/local/bin/nexttrace'
+   ```
+
+3. 加载环境文件并运行一次 `python3 /opt/cfsm/route-probe.py`。首次成功上报会自动建表。建议再用 cron 每 6 小时采集一次，路径按实际安装位置修改。
+
+   ```cron
+   0 */6 * * * . /etc/cfsm-route.env && /usr/bin/python3 /opt/cfsm/route-probe.py
+   ```
+
+Globalping 的公开 API 无需密钥，目前匿名额度为每小时 250 次探测，每轮最多用 3 次。共享出口或需要更高限额时，可配置 `GLOBALPING_TOKEN`。如果 Worker 的安全规则要求自定义 User-Agent，可配置 `CFSM_USER_AGENT` 并允许 `/route-report`。探针离线、API 限流和路由未到达会分别显示在该运营商的结果中。
+
 ### 多实例安装与管理
 
 管理后台的复制安装命令和自动发现命令均提供“实例名”输入框。填写名称（仅支持字母、数字、下划线和短横线，最多 32 个字符）即可在同一台机器上安装多个互不干扰的 Probe 实例；留空则使用默认实例，与旧版本行为一致。

@@ -5,6 +5,7 @@ import { handleAdminAPI } from './handlers/admin.js';
 import { serveFrontend } from './handlers/frontend.js';
 import { handleUpdate, handleWebSocketUpgrade, handleUpdateWebSocketUpgrade } from './handlers/update.js';
 import { handleServerAPI, handleServersAPI } from './handlers/dashboard.js';
+import { handleRouteReport, handleServerRoutes } from './handlers/routes.js';
 import { handleTheme } from './handlers/theme.js';
 import { isValidThemeOptions, loadSettings, loadSiteSettings, loadAppearanceOptions, normalizeFrontendWsTimeoutMinutes, normalizeLongHistoryPoints, saveThemeOptions, setDebug, debug } from './utils/settings.js';
 import { omitNullLossProbeFields } from './handlers/dashboard.js';
@@ -282,6 +283,7 @@ export default {
 
     const routes = [
       { method: 'POST', path: '/update', handler: () => handleUpdate(request, env, ctx) },
+      { method: 'POST', path: '/route-report', handler: () => handleRouteReport(request, env) },
       { method: 'GET', path: '/update', handler: () => handleUpdateWebSocketUpgrade(request, env) },
       { method: 'GET', path: '/__do/health', handler: async () => {
         if (!env.METRICS_BROADCASTER) {
@@ -396,6 +398,10 @@ export default {
       { method: 'GET', path: '/api/server', handler: async () => {
         await ensureSiteSettings();
         return handleServerAPI(request, env, sys);
+      }},
+      { method: 'GET', path: '/api/server/routes', handler: async () => {
+        await ensureSiteSettings();
+        return handleServerRoutes(request, env, sys);
       }},
       { method: 'GET', path: '/api/servers', handler: async () => {
         await ensureFullSettings();

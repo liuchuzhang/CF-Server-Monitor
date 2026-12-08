@@ -817,6 +817,12 @@ CORS_ALLOWED_ORIGINS=https://status.example.com,https://admin.example.com
 
 ***
 
+### 2.3.1 `GET /api/server/routes` - 获取最近一次三网路由
+
+使用同一个 `id` 查询节点，沿用 `/api/server` 的站点和隐藏节点权限。未上报过的节点返回 `200 null`。有结果时返回 `measuredAt`（毫秒时间戳）以及 `routes.forward`、`routes.reverse`。两组都包含 `ct`、`cu`、`cm`，各线路返回 `status`、`endpoint` 和 `hops`。跳点包含 `ttl`、`ip`、`rtt`（毫秒）、`asn` 和 `location`。访客及 App 口令访问时，节点公网地址和内网跳点地址隐藏，其他跳点 IPv4 地址掩码显示。管理员会话可读取 `target` 和完整跳点地址。
+
+采集器通过 `POST /route-report?id=<节点ID>` 上报，使用 `Authorization: Bearer <API_SECRET>`。JSON 请求包含 `measuredAt`、`target`（节点公网 IPv4）和 `routes`。每节点仅保留时间戳最新的一份快照。采集配置见 [README](README.md#三网去程与回程可选)。
+
 ### 2.4 `GET /api/history/all` - 获取历史指标
 
 **Request**
