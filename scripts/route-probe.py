@@ -115,13 +115,14 @@ def probe_location(probe):
 
 
 def select_hunan_probes(probes):
+    locations = [probe['location'] for probe in probes if probe.get('location')]
     selected = {}
     for carrier, asns in CARRIER_ASNS.items():
         for city in HUNAN_CITIES:
-            probe = next((probe for probe in probes if probe_location(probe)[:2] == ('CN', city)
-                          and probe.get('asn') in asns), None)
-            if probe:
-                selected[carrier] = {key: probe[key] for key in ('country', 'city', 'asn')}
+            location = next((location for location in locations if probe_location(location)[:2] == ('CN', city)
+                             and location.get('asn') in asns), None)
+            if location:
+                selected[carrier] = {key: location[key] for key in ('country', 'city', 'asn')}
                 break
     return selected
 
