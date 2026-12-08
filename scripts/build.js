@@ -23,6 +23,10 @@ if (fs.existsSync(publicDir)) {
   console.log('Copied all static assets');
 }
 
+for (const file of ['route-probe.py', 'route-probe-systemd.py']) {
+  fs.copyFileSync(path.join(__dirname, file), path.join(distDir, file));
+}
+
 // 重命名为 dashboard.html，避免 ASSETS 直接拦截首页
 const indexHtmlPath = path.join(distDir, 'index.html');
 const dashboardHtmlPath = path.join(distDir, 'dashboard.html');

@@ -4,7 +4,8 @@
 
 import {
   buildInstallInstanceFlag,
-  buildUninstallScopeFlag
+  buildUninstallScopeFlag,
+  normalizeInstanceName
 } from './instance-command.js'
 
 export const buildGhRawUrl = (proxy, path) => {
@@ -73,6 +74,20 @@ export function buildInstallAsCfsmCommand(command, runStep, trans = {}) {
     ')'
   )
   return lines.join('\n')
+}
+
+function withLinuxRouteCollector(installCommand, host, instance, installMode) {
+  const account = installMode === 'cfsm-user' ? 'cfsm' : '"$(id -un)"'
+  return [
+    `${installCommand} && (`,
+    '  if [ ! -d /run/systemd/system ]; then echo "CFSM: automatic route collection requires a Linux systemd host." >&2; exit 0; fi',
+    '  route_setup=$(mktemp) || exit 1',
+    '  trap \'rm -f "$route_setup"\' EXIT',
+    '  if [ "$(id -u)" -eq 0 ]; then route_root() { "$@"; }; else route_root() { sudo "$@"; }; fi',
+    `  curl -fsS --proto '=https' ${quotePosixShellArg(`${host}/route-probe-systemd.py`)} -o "$route_setup" &&`,
+    `    route_root python3 "$route_setup" install ${quotePosixShellArg(host)} ${account} ${quotePosixShellArg(normalizeInstanceName(instance))}`,
+    ')'
+  ].join('\n')
 }
 
 export function buildUninstallCommand({
@@ -172,9 +187,10 @@ export function buildCustomInstallCommand({
   if (ua) params.push(`-ua=${quotePosixShellArg(ua)}`)
   const ghUrl = buildGhRawUrl(proxy, '/huilang-me/cfsm-agent/main/install.sh')
   const installCommand = `curl -fsSL ${quotePosixShellArg(ghUrl)} | sh -s -- ${params.join(' ')}`
-  if (!isDedicatedUserInstall) return installCommand
-
-  return buildInstallAsCfsmCommand(installCommand, trans.nonRootInstallRunStep, trans)
+  const command = isDedicatedUserInstall
+    ? buildInstallAsCfsmCommand(installCommand, trans.nonRootInstallRunStep, trans)
+    : installCommand
+  return targetOs === 'linux' ? withLinuxRouteCollector(command, host, instance, installMode) : command
 }
 
 // 自动发现模式下安装命令不带 -id：Agent 首次上报时由服务端自动创建服务器。
@@ -230,7 +246,8 @@ export function buildAutoDiscoveryInstallCommand({
   if (ua) params.push(`-ua=${quotePosixShellArg(ua)}`)
   const ghUrl = buildGhRawUrl(proxy, '/huilang-me/cfsm-agent/main/install.sh')
   const installCommand = `curl -fsSL ${quotePosixShellArg(ghUrl)} | sh -s -- ${params.join(' ')}`
-  if (targetOs !== 'linux' || installMode !== 'cfsm-user') return installCommand
-
-  return buildInstallAsCfsmCommand(installCommand, trans.nonRootInstallRunStep, trans)
+  const command = targetOs === 'linux' && installMode === 'cfsm-user'
+    ? buildInstallAsCfsmCommand(installCommand, trans.nonRootInstallRunStep, trans)
+    : installCommand
+  return targetOs === 'linux' ? withLinuxRouteCollector(command, host, instance, installMode) : command
 }

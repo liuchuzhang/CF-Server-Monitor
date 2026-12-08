@@ -3,6 +3,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
 
 import {
   buildInstallInstanceFlag,
@@ -147,8 +148,8 @@ test('uninstall command: cfsm-user mode wraps the final command for the dedicate
 
 test('custom install command: linux keeps the required params in order', () => {
   assert.equal(
-    buildCustomInstallCommand({ host: HOST, serverId: SERVER_ID, secret: SECRET }),
-    `curl -fsSL '${RAW_BASE}/install.sh' | sh -s -- install -id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=0`
+    buildCustomInstallCommand({ host: HOST, serverId: SERVER_ID, secret: SECRET }).split('\n')[0],
+    `curl -fsSL '${RAW_BASE}/install.sh' | sh -s -- install -id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=0 && (`
   )
 })
 
@@ -164,10 +165,10 @@ test('custom install command: instance, proxy, version, UA and auto update are a
       version: '1.1.4',
       autoUpdate: true,
       ua: 'myUA'
-    }),
+    }).split('\n')[0],
     `curl -fsSL 'https://ghfast.top/${RAW_BASE}/install.sh' | sh -s -- install ` +
       `--install-ghproxy='https://ghfast.top/' --install-version='1.1.4' -instance=alpha ` +
-      `-id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=1 -ua='myUA'`
+      `-id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=1 -ua='myUA' && (`
   )
 })
 
@@ -194,9 +195,9 @@ test('custom install command: ping_source is emitted and trimmed when specified'
       serverId: SERVER_ID,
       secret: SECRET,
       pingSource: '  192.0.2.10  '
-    }),
+    }).split('\n')[0],
     `curl -fsSL '${RAW_BASE}/install.sh' | sh -s -- install -ping_source='192.0.2.10' ` +
-      `-id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=0`
+      `-id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=0 && (`
   )
 })
 
@@ -252,10 +253,24 @@ test('auto discovery command: linux installs by secret only, with instance and n
       instance: 'beta',
       name: 'My Server',
       autoUpdate: true
-    }),
+    }).split('\n')[0],
     `curl -fsSL '${RAW_BASE}/install.sh' | sh -s -- install -instance=beta ` +
-      `-secret='${SECRET}' -url=${HOST}/update -auto_update=1 -name='My Server'`
+      `-secret='${SECRET}' -url=${HOST}/update -auto_update=1 -name='My Server' && (`
   )
+})
+
+test('Linux manual and auto-discovery commands queue route collection for the installed instance', () => {
+  const options = { host: HOST, secret: SECRET, instance: ' node-1 ', trans }
+  const manual = buildCustomInstallCommand({ ...options, serverId: SERVER_ID })
+  const auto = buildAutoDiscoveryInstallCommand({ ...options, installMode: 'cfsm-user' })
+  for (const command of [manual, auto]) {
+    assert.equal(spawnSync('sh', ['-n'], { input: command }).status, 0)
+    assert.match(command, /route-probe-systemd\.py/)
+    assert.equal(command.split(SECRET).length, 2, 'collector setup does not receive the agent secret on the command line')
+  }
+  assert.ok(manual.includes(`install '${HOST}' "$(id -un)" 'node-1'`))
+  assert.ok(auto.includes(`install '${HOST}' cfsm 'node-1'`))
+  assert.ok(!buildCustomInstallCommand({ ...options, targetOs: 'mac' }).includes('route-probe-systemd.py'))
 })
 
 test('auto discovery command: windows includes the instance flag', () => {
