@@ -269,6 +269,8 @@ curl -fsSL https://raw.githubusercontent.com/huilang-me/cfsm-agent/main/install.
 
 ### China carrier routes
 
+Carrier routes are disabled by default. Set `CARRIER_ROUTES_ENABLED=true` in the Worker environment to enable them independently of latency and packet loss.
+
 The node detail page shows the latest hop-by-hop routes for China Telecom, China Unicom, and China Mobile. For each carrier, [Globalping](https://globalping.io/docs/api.globalping.io) uses an ICMP probe in Hunan, preferably in Changsha, to trace to the node's public IPv4 address. The forward route shows as unavailable if a carrier has no Hunan probe. [NextTrace](https://github.com/nxtrace/NTrace-core/releases) runs on the monitored node and uses TCP to trace to each carrier's [FindPing](https://www.findping.com/ip-data/isp-probes) endpoint in Changsha. Anonymous viewers see masked hop addresses and the node's target address is withheld. Administrators can see the full addresses.
 
 The admin's Linux Go Agent install commands set up the first bidirectional route check after registration and repeat the check every six hours. Both fixed IDs and auto-discovery are supported on systemd hosts with Python 3.8+, root or sudo access, and a public IPv4 address. x86-64, ARM64, and ARMv7 can install the verified NextTrace release automatically. Install NextTrace separately on other architectures. For other environments or existing agents, use the manual instructions below.

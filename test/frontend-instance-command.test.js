@@ -149,7 +149,7 @@ test('uninstall command: cfsm-user mode wraps the final command for the dedicate
 test('custom install command: linux keeps the required params in order', () => {
   assert.equal(
     buildCustomInstallCommand({ host: HOST, serverId: SERVER_ID, secret: SECRET }).split('\n')[0],
-    `curl -fsSL '${RAW_BASE}/install.sh' | sh -s -- install -id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=0 && (`
+    `curl -fsSL '${RAW_BASE}/install.sh' | sh -s -- install -id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=0`
   )
 })
 
@@ -168,7 +168,7 @@ test('custom install command: instance, proxy, version, UA and auto update are a
     }).split('\n')[0],
     `curl -fsSL 'https://ghfast.top/${RAW_BASE}/install.sh' | sh -s -- install ` +
       `--install-ghproxy='https://ghfast.top/' --install-version='1.1.4' -instance=alpha ` +
-      `-id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=1 -ua='myUA' && (`
+      `-id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=1 -ua='myUA'`
   )
 })
 
@@ -197,7 +197,7 @@ test('custom install command: ping_source is emitted and trimmed when specified'
       pingSource: '  192.0.2.10  '
     }).split('\n')[0],
     `curl -fsSL '${RAW_BASE}/install.sh' | sh -s -- install -ping_source='192.0.2.10' ` +
-      `-id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=0 && (`
+      `-id=${SERVER_ID} -secret='${SECRET}' -url=${HOST}/update -auto_update=0`
   )
 })
 
@@ -255,12 +255,12 @@ test('auto discovery command: linux installs by secret only, with instance and n
       autoUpdate: true
     }).split('\n')[0],
     `curl -fsSL '${RAW_BASE}/install.sh' | sh -s -- install -instance=beta ` +
-      `-secret='${SECRET}' -url=${HOST}/update -auto_update=1 -name='My Server' && (`
+      `-secret='${SECRET}' -url=${HOST}/update -auto_update=1 -name='My Server'`
   )
 })
 
 test('Linux manual and auto-discovery commands queue route collection for the installed instance', () => {
-  const options = { host: HOST, secret: SECRET, instance: ' node-1 ', trans }
+  const options = { host: HOST, secret: SECRET, instance: ' node-1 ', carrierRoutesEnabled: true, trans }
   const manual = buildCustomInstallCommand({ ...options, serverId: SERVER_ID })
   const auto = buildAutoDiscoveryInstallCommand({ ...options, installMode: 'cfsm-user' })
   for (const command of [manual, auto]) {

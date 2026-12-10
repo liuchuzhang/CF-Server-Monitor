@@ -1509,10 +1509,14 @@ const getStartupConfigForCurrentSite = () => {
   return appConfig
 }
 
+const carrierRoutesEnabled = ref(false)
+
 const loadLatestAgentVersion = async () => {
+  carrierRoutesEnabled.value = false
   try {
     const startupConfig = getStartupConfigForCurrentSite()
     const config = startupConfig || await fetchConfig(selectedApiIndex.value)
+    carrierRoutesEnabled.value = config?.carrier_routes_enabled === true
     const configVersion = normalizeVersion(config?.last_agent_version)
     latestAgentVersion.value = configVersion || await fetchLatestAgentReleaseVersion()
   } catch (e) {
@@ -1983,6 +1987,7 @@ const getCustomInstallCommand = () => buildCustomInstallCommand({
   serverId: copyServerId.value,
   secret: apiSecret.value,
   ua: installUserAgent(),
+  carrierRoutesEnabled: carrierRoutesEnabled.value,
   trans: trans.value
 })
 
@@ -1997,6 +2002,7 @@ const getAutoDiscoveryInstallCommand = () => buildAutoDiscoveryInstallCommand({
   autoUpdate: autoDiscoveryAutoUpdate.value,
   secret: apiSecret.value,
   ua: installUserAgent(),
+  carrierRoutesEnabled: carrierRoutesEnabled.value,
   trans: trans.value
 })
 

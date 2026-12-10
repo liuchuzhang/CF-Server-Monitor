@@ -17,6 +17,10 @@ export const DASHBOARD_LATENCY_WINDOW_CACHE_TTL_MS = 5 * 60 * 1000;
 export const DASHBOARD_LATENCY_WINDOW_CACHE_MAX_SERVERS = 1000;
 export const DASHBOARD_LATENCY_WINDOW_BATCH_SIZE = 20;
 
+export function areCarrierRoutesEnabled(env) {
+  return env.CARRIER_ROUTES_ENABLED === 'true';
+}
+
 // 首页从 Durable Object 批量读取最新上报回放时，每次请求携带的服务器 ID 数量。
 export const DASHBOARD_LATEST_REPORT_ID_CHUNK_SIZE = 500;
 

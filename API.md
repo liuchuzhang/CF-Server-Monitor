@@ -703,6 +703,8 @@ CORS_ALLOWED_ORIGINS=https://status.example.com,https://admin.example.com
 | `regionStats` | 按 ISO 区域码（大写）统计的服务器数                                                  |
 | `sysConfig`   | 当前站点开关：`show_price`、`show_expire`、`show_tf`、`show_three_net_details`、`display_mode`。主题配置请从 `/api/config` 的 `theme_options` 读取。~~旧版示例中的 `site_title` 不在该对象内。~~（2026-07-26 修订） |
 
+> 访客请求 `/api/servers` 时 `sysConfig.show_price` 为 `false`。`/api/servers` 和 `/api/server` 对访客省略 `price`、`billing_cycle`、`currency`。有效登录凭据和 App 口令均可读取这三个字段。
+
 > `/api/servers` 的 `latestReportUpdates` 每次请求都会读取 DO 实时状态，并与当前 Worker isolate 内约 5 分钟的最近上报回放合并。`servers[].ping` / `servers[].loss` 只在 `sysConfig.show_three_net_details === true` 时从 D1 最近 2 小时历史抽样返回，最多 20 个真实样本点；主题可从 `/api/config.latency_window` 读取这两个窗口参数。抽样结果在当前 Worker isolate 内缓存约 5 分钟；关闭三网详情时返回空数组且不触发这部分 D1 查询。抽样点保留真实上报时间，不做固定时间戳对齐，也不会用最近点补齐缺口。
 
 ***
@@ -820,6 +822,8 @@ CORS_ALLOWED_ORIGINS=https://status.example.com,https://admin.example.com
 ***
 
 ### 2.3.1 `GET /api/server/routes` - 获取最近一次三网路由
+
+启用 `CARRIER_ROUTES_ENABLED=true` 后可读取路由和提交快照。关闭时这两个端点返回 `404`，列表也省略路由摘要。
 
 使用同一个 `id` 查询节点，沿用 `/api/server` 的站点和隐藏节点权限。未上报过的节点返回 `200 null`。有结果时返回 `measuredAt`（毫秒时间戳）以及 `routes.forward`、`routes.reverse`。两组都包含 `ct`、`cu`、`cm`，各线路返回 `status`、`endpoint` 和 `hops`。跳点包含 `ttl`、`ip`、`rtt`（毫秒）、`asn` 和 `location`。访客及 App 口令访问时，节点公网地址和内网跳点地址隐藏，其他跳点 IPv4 地址掩码显示。管理员会话可读取 `target` 和完整跳点地址。
 

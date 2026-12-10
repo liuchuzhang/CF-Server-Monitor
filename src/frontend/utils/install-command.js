@@ -137,6 +137,7 @@ export function buildCustomInstallCommand({
   serverId = '',
   secret = '',
   ua = '',
+  carrierRoutesEnabled = false,
   trans = {}
 } = {}) {
   const autoUpdateFlag = autoUpdate ? 1 : 0
@@ -190,7 +191,7 @@ export function buildCustomInstallCommand({
   const command = isDedicatedUserInstall
     ? buildInstallAsCfsmCommand(installCommand, trans.nonRootInstallRunStep, trans)
     : installCommand
-  return targetOs === 'linux' ? withLinuxRouteCollector(command, host, instance, installMode) : command
+  return carrierRoutesEnabled && targetOs === 'linux' ? withLinuxRouteCollector(command, host, instance, installMode) : command
 }
 
 // 自动发现模式下安装命令不带 -id：Agent 首次上报时由服务端自动创建服务器。
@@ -206,6 +207,7 @@ export function buildAutoDiscoveryInstallCommand({
   autoUpdate = false,
   secret = '',
   ua = '',
+  carrierRoutesEnabled = false,
   trans = {}
 } = {}) {
   const proxy = String(ghProxy || '').trim()
@@ -249,5 +251,5 @@ export function buildAutoDiscoveryInstallCommand({
   const command = targetOs === 'linux' && installMode === 'cfsm-user'
     ? buildInstallAsCfsmCommand(installCommand, trans.nonRootInstallRunStep, trans)
     : installCommand
-  return targetOs === 'linux' ? withLinuxRouteCollector(command, host, instance, installMode) : command
+  return carrierRoutesEnabled && targetOs === 'linux' ? withLinuxRouteCollector(command, host, instance, installMode) : command
 }

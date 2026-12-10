@@ -268,6 +268,8 @@ curl -fsSL https://raw.githubusercontent.com/huilang-me/cfsm-agent/main/install.
 
 ### 三网去程与回程（可选）
 
+去回程默认关闭。需要使用时，在 Worker 环境中设置 `CARRIER_ROUTES_ENABLED=true`。此开关独立于三网延迟和丢包。
+
 节点详情页可展开查看电信、联通、移动的逐跳路由、延迟和最近探测时间。去程由 [Globalping](https://globalping.io/docs/api.globalping.io) 的湖南探针用 ICMP 测往节点公网 IPv4，每家运营商优先选择长沙。该运营商在湖南没有探针时显示无探针。回程在被监控节点本机使用 [NextTrace](https://github.com/nxtrace/NTrace-core/releases)，用 TCP 测往 [FindPing](https://www.findping.com/ip-data/isp-probes) 的长沙三网端点。公开面板会隐藏节点公网 IPv4、隐藏内网跳点地址，并掩码显示其他跳点地址。管理员登录后可查看完整地址。
 
 使用管理后台新复制的 Linux Go Agent 安装命令时，systemd 主机上的每个实例会在探针注册后立即采集一轮去程和回程，之后每六小时采集。固定 ID 和自动发现均支持。自动安装需要 Python 3.8+、root 或 sudo，以及公网 IPv4。x86-64、ARM64 和 ARMv7 可自动安装校验过的 NextTrace，其他架构需要预装 NextTrace。其他环境可以按下文手动配置，首次安装和既有节点均适用。

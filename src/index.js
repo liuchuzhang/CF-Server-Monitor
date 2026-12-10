@@ -19,6 +19,7 @@ import {
   HISTORY_ALL_QUERY_COLUMNS
 } from './utils/historyFields.js';
 import {
+  areCarrierRoutesEnabled,
   CURRENT_VERSION,
   DASHBOARD_LATENCY_WINDOW_HOURS,
   DASHBOARD_LATENCY_WINDOW_POINTS
@@ -203,6 +204,10 @@ export default {
       return createOptionsResponse(request, corsAllowedOrigins);
     }
 
+    if (!areCarrierRoutesEnabled(env) && (path === '/api/server/routes' || path === '/route-report')) {
+      return applyCors(createNotFoundResponse('Carrier routes disabled'), request, corsAllowedOrigins);
+    }
+
     if (method === 'GET' && path === '/admin/') {
       const target = new URL(request.url);
       const search = target.search;
@@ -325,6 +330,7 @@ export default {
             last_agent_version: remoteVersion?.agent || null
           } : {}),
           is_public: sys.is_public === 'true',
+          carrier_routes_enabled: areCarrierRoutesEnabled(env),
           authorization: isLoggedIn,
           turnstile_enabled: turnstileEnabled,
           turnstile_login_enabled: turnstileEnabled || turnstileLoginEnabled,

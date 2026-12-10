@@ -366,7 +366,7 @@
         </div>
       </div>
 
-      <ServerRoutesPanel v-if="server.id" :server-id="String(serverId)" :api-index="apiIndex" />
+      <ServerRoutesPanel v-if="server.id && server.sysConfig?.carrier_routes_enabled" :server-id="String(serverId)" :api-index="apiIndex" />
     </div>
     </template>
 

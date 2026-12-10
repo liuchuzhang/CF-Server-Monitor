@@ -10,6 +10,7 @@ import {
 } from '../src/utils/settings.js';
 import { APP_PASSWORD_HEADER, generateToken, hasAppPasswordAccess } from '../src/middleware/auth.js';
 import { handleAdminAPI } from '../src/handlers/admin.js';
+import worker from '../src/index.js';
 import { handleServerAPI, handleServersAPI } from '../src/handlers/dashboard.js';
 import { clearServerDetailCache, clearServersListCache } from '../src/utils/cache.js';
 
@@ -204,6 +205,42 @@ test('公开站点：带 App 口令时列表包含隐藏服务器，无口令时
   );
   assert.equal(appList.status, 200);
   assert.deepEqual((await appList.json()).servers.map(server => server.id).sort(), ['hidden-1', 'visible-1']);
+});
+
+test('公开站点仅向授权请求返回列表和详情中的价格', async () => {
+  resetCaches();
+  const billing = { price: '12.00', billing_cycle: 'monthly', currency: 'USD' };
+  const server = { ...createServer('billing-1'), ...billing, expire_date: '2027-01-01' };
+  const env = { DB: createDashboardDb([server]), API_SECRET: 'secret' };
+  const sys = { is_public: 'true', show_price: 'true', app_password: APP_PASSWORD, jwt_secret: 'x'.repeat(32) };
+  const token = await generateToken(env, sys);
+
+  for (const headers of [{ Authorization: `Bearer ${token}` }, {}, { [APP_PASSWORD_HEADER]: APP_PASSWORD }]) {
+    const authorized = Object.keys(headers).length > 0;
+    const list = await (await handleServersAPI(createRequest('/api/servers?includeRoutes=1', headers), env, sys)).json();
+    assert.equal('route_summary' in list.servers[0], false);
+    const detail = await (await handleServerAPI(createRequest('/api/server?id=billing-1', headers), env, sys)).json();
+
+    assert.equal(list.sysConfig.show_price, authorized);
+    assert.equal(detail.sysConfig.carrier_routes_enabled, false);
+    for (const item of [list.servers[0], detail]) {
+      for (const [field, value] of Object.entries(billing)) {
+        assert.equal(item[field], authorized ? value : undefined);
+      }
+      assert.equal(item.expire_date, server.expire_date);
+    }
+  }
+});
+
+test('三网去回程关闭时不读取线路数据或接收采集上报', async () => {
+  const env = { API_SECRET: 'secret', CARRIER_ROUTES_ENABLED: 'false' };
+  for (const request of [
+    createRequest('/api/server/routes?id=billing-1'),
+    new Request('https://example.com/route-report?id=billing-1', { method: 'POST' })
+  ]) {
+    const response = await worker.fetch(request, env, {});
+    assert.equal(response.status, 404);
+  }
 });
 
 test('save_settings 会校验并落库 app_password，非法长度直接拒绝', async () => {

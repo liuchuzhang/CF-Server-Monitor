@@ -12,12 +12,14 @@ import {
 } from '../utils/latestReportCache.js';
 import { markFrontendRealtimeActive } from '../utils/realtimeBroadcastGate.js';
 import {
+  areCarrierRoutesEnabled,
   DASHBOARD_LATENCY_WINDOW_HOURS,
   DASHBOARD_LATENCY_WINDOW_POINTS,
   DASHBOARD_LATEST_REPORT_ID_CHUNK_SIZE
 } from '../utils/config.js';
 
 const PROBE_FIELDS = ['ct', 'cu', 'cm', 'bd', 'node_1', 'node_2', 'node_3', 'node_4'];
+const PRIVATE_RESPONSE_HEADERS = { 'Cache-Control': 'private, no-store' };
 
 // REST 接口中，丢包值为 null 表示该探针没有可用样本；此时隐藏对应的延迟和丢包字段。
 export function omitNullLossProbeFields(item) {
@@ -56,11 +58,16 @@ function normalizePublicIpFields(item, ensureFields = true) {
   return item;
 }
 
-function withoutPrivateServerFields(server) {
+function withoutPrivateServerFields(server, canViewPrivate) {
   const item = { ...server };
   delete item.bandwidth;
   delete item.note;
   delete item.auto_update;
+  if (!canViewPrivate) {
+    delete item.price;
+    delete item.billing_cycle;
+    delete item.currency;
+  }
   return normalizePublicIpFields(item);
 }
 
@@ -204,10 +211,12 @@ export async function handleServerAPI(request, env, sys) {
   mergeMetricsIntoServer(server, latestMetrics);
   server.latestReportUpdates = realtimeState.latestReportUpdates;
   server.sysConfig = {
+    carrier_routes_enabled: areCarrierRoutesEnabled(env),
     long_history_points: Number(normalizeLongHistoryPoints(sys.long_history_points))
   };
   
-  return createSuccessResponse(omitNullLossProbeFields(withoutPrivateServerFields(server)));
+  const data = omitNullLossProbeFields(withoutPrivateServerFields(server, canViewPrivate));
+  return createSuccessResponse(data, PRIVATE_RESPONSE_HEADERS);
 }
 
 export async function handleServersAPI(request, env, sys) {
@@ -219,11 +228,12 @@ export async function handleServersAPI(request, env, sys) {
   }
   markFrontendRealtimeActive();
   
-  const results = (await getAllServers(env.DB, canViewPrivate)).map(withoutPrivateServerFields);
+  const results = (await getAllServers(env.DB, canViewPrivate))
+    .map(server => withoutPrivateServerFields(server, canViewPrivate));
   const shouldIncludeLatencyHistory = sys.show_three_net_details === 'true';
   
   const serverIds = results.map(server => server.id).filter(Boolean);
-  const includeRoutes = new URL(request.url).searchParams.get('includeRoutes') === '1';
+  const includeRoutes = areCarrierRoutesEnabled(env) && new URL(request.url).searchParams.get('includeRoutes') === '1';
   const [latestMetricsMap, realtimeState, latencyHistory, routeSummaries] = await Promise.all([
     getLatestMetricsForAllServers(env.DB),
     getRealtimeStateForServers(env, serverIds),
@@ -282,7 +292,7 @@ export async function handleServersAPI(request, env, sys) {
     },
     regionStats,
     sysConfig: {
-      show_price: sys.show_price === 'true',
+      show_price: canViewPrivate && sys.show_price === 'true',
       show_expire: sys.show_expire === 'true',
       show_tf: sys.show_tf === 'true',
       show_three_net_details: sys.show_three_net_details === 'true',
@@ -302,5 +312,5 @@ export async function handleServersAPI(request, env, sys) {
     }
   };
 
-  return createSuccessResponse(data);
+  return createSuccessResponse(data, PRIVATE_RESPONSE_HEADERS);
 }
